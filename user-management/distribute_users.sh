@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -18,6 +17,8 @@ LOCAL_CSV="/root/cluster-admin/user-management/students.csv"
 COMPUTE_NODES=(
     "compute-node-01"
     "compute-node-02"
+    "compute-node-03"
+    "compute-node-04"
 )
 
 # Check local files

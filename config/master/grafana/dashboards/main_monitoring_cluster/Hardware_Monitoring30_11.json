@@ -16,7 +16,7 @@
       "grafana.app/managedBy": "classic-file-provisioning",
       "grafana.app/managerId": "Raspberry Pi Cluster",
       "grafana.app/sourceChecksum": "612e9547d55ce522f1d707f2df5d2d83",
-      "grafana.app/sourcePath": "/var/lib/grafana/dashboards/cluster/hardware_monitoring.json",
+      "grafana.app/sourcePath": "/var/lib/grafana/dashboards/main_moitoring_clsuter/hardware_monitoring.json",
       "grafana.app/sourceTimestamp": "1795778844000",
       "grafana.app/updatedBy": "access-policy:service",
       "grafana.app/updatedTimestamp": "2026-11-27T13:36:28Z"

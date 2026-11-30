@@ -5,7 +5,7 @@ Raspberry Pi cluster.
 
 ## 1. Prepare the private account directory
 
-On each Pi, run:
+On the master, run:
 
 ```bash
 sudo mkdir -p /root/cluster-admin/user-management
@@ -54,8 +54,6 @@ Important:
 
 - Every username must be unique.
 - Every user must have a unique UID.
-- Use the same UID for a particular student on every Pi.
-- Use the same GID for a particular group on every Pi.
 - Use unique temporary passwords.
 - Do not put real student information or passwords in GitHub.
 
@@ -81,16 +79,12 @@ students to change their temporary passwords at first login.
 The script can safely be run again. Existing accounts with matching IDs
 are skipped; accounts with conflicting IDs cause an error.
 
-## 5. Repeat on the other Pis
+## 5. Account creation on the compute nodes
 
-Run the same procedure on the master and every compute node.
-
-Use exactly the same CSV on every node so that usernames, UIDs and GIDs
-remain consistent throughout the cluster.
-
-The private CSV should be transferred to the other Pis securely, for
-example using SCP over SSH. Remove the transferred CSV after account
-creation if it is no longer needed.
+Distribute the user accounts to the compute nodes using:
+```bash
+sudo bash user-management/distribute_users.sh
+```
 
 ## 6. Verify the accounts
 

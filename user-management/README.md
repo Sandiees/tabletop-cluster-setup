@@ -102,3 +102,12 @@ ls -ld /home/student-1
 ```
 
 The home directory should be accessible only to its owner.
+
+
+
+## Delete student accounts
+
+The student accouns and their home directories can be removed with `reset_students.sh`. It removes all students currently in `students.csv`.
+```bash
+sudo bash user-management/reset_students.sh
+```

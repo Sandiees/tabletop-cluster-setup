@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -17,8 +18,6 @@ LOCAL_CSV="/root/cluster-admin/user-management/students.csv"
 COMPUTE_NODES=(
     "compute-node-01"
     "compute-node-02"
-    "compute-node-03"
-    "compute-node-04"
 )
 
 # Check local files
@@ -32,11 +31,50 @@ if [[ ! -f "$LOCAL_CSV" ]]; then
     exit 1
 fi
 
-# Check CSV permissions
-if [[ "$(stat -c '%a' "$LOCAL_CSV")" != "600" ]]; then
+# Check CSV permissions and ownership
+if [[ "$(sudo stat -c '%a' "$LOCAL_CSV")" != "600" ]]; then
     echo "ERROR: students.csv must have permissions 600."
     exit 1
 fi
+
+if [[ "$(sudo stat -c '%U' "$LOCAL_CSV")" != "root" ]]; then
+    echo "ERROR: students.csv must be owned by root."
+    exit 1
+fi
+
+# Create a temporary CSV without passwords.
+COMPUTE_CSV="$(sudo mktemp /run/cluster-students.XXXXXX.csv)"
+
+cleanup() {
+    sudo rm -f "$COMPUTE_CSV"
+}
+
+trap cleanup EXIT
+
+sudo python3 - "$LOCAL_CSV" "$COMPUTE_CSV" <<'PY'
+import csv
+import sys
+
+source, destination = sys.argv[1:3]
+
+columns = ["username", "fullname", "uid", "group", "gid"]
+
+with open(source, newline="", encoding="utf-8") as src:
+    reader = csv.DictReader(src)
+
+    if not set(columns + ["password"]).issubset(reader.fieldnames or []):
+        raise SystemExit("ERROR: Invalid master CSV format.")
+
+    with open(destination, "w", newline="", encoding="utf-8") as dst:
+        writer = csv.DictWriter(dst, fieldnames=columns)
+        writer.writeheader()
+
+        for row in reader:
+            writer.writerow({key: row[key] for key in columns})
+
+PY
+
+sudo chmod 600 "$COMPUTE_CSV"
 
 echo "Starting student account distribution..."
 
@@ -55,7 +93,7 @@ for NODE in "${COMPUTE_NODES[@]}"; do
         continue
     fi
 
-    # Transfer the account creation script
+    # Transfer the account creation script.
     if ! cat "$LOCAL_SCRIPT" | ssh "$REMOTE_USER@$NODE" \
         "sudo -n tee '$REMOTE_SCRIPT' > /dev/null &&
          sudo -n chown root:root '$REMOTE_SCRIPT' &&
@@ -65,31 +103,38 @@ for NODE in "${COMPUTE_NODES[@]}"; do
         continue
     fi
 
-    # Transfer the private student CSV through SSH
-    if ! sudo cat "$LOCAL_CSV" | ssh "$REMOTE_USER@$NODE" \
+    # Transfer the password-free CSV.
+    if ! sudo cat "$COMPUTE_CSV" | ssh "$REMOTE_USER@$NODE" \
         "sudo -n tee '$REMOTE_CSV' > /dev/null &&
          sudo -n chown root:root '$REMOTE_CSV' &&
          sudo -n chmod 600 '$REMOTE_CSV'"; then
         echo "ERROR: Failed to transfer CSV to $NODE"
+        ssh "$REMOTE_USER@$NODE" \
+            "sudo -n rm -f '$REMOTE_CSV'" || true
         FAILED+=("$NODE")
         continue
     fi
 
-    # Create accounts
-    if ! ssh "$REMOTE_USER@$NODE" \
-        "sudo -n python3 '$REMOTE_SCRIPT'"; then
+    # Create accounts without creating home directories.
+    if ssh "$REMOTE_USER@$NODE" \
+        "sudo -n python3 '$REMOTE_SCRIPT' \
+         --mode compute '$REMOTE_CSV'"; then
+        echo "SUCCESS: Accounts processed on $NODE"
+        STATUS=0
+    else
         echo "ERROR: Account creation failed on $NODE"
-        FAILED+=("$NODE")
-        continue
+        STATUS=1
     fi
 
-    # Remove the transferred CSV
+    # Always remove the transferred CSV.
     if ! ssh "$REMOTE_USER@$NODE" \
         "sudo -n rm -f '$REMOTE_CSV'"; then
         echo "WARNING: Could not remove CSV from $NODE"
     fi
 
-    echo "SUCCESS: Accounts processed on $NODE"
+    if (( STATUS != 0 )); then
+        FAILED+=("$NODE")
+    fi
 done
 
 echo

@@ -69,7 +69,7 @@ sudo chmod 600 /root/cluster-admin/user-management/students.csv
 Run:
 
 ```bash
-sudo python3 /root/cluster-admin/user-management/create_users.py
+sudo python3 /root/cluster-admin/user-management/create_users.py --mode master
 ```
 
 The script creates the specified group if necessary, creates the accounts

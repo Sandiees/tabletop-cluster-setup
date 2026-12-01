@@ -50,12 +50,6 @@ if ! runuser -u admin -- test -s "${TOKEN_SOURCE}"; then
     exit 1
 fi
 
-if systemctl is-active --quiet k3s-agent; then
-    echo "ERROR: K3s agent is already running."
-    echo "Refusing to modify an active installation."
-    exit 1
-fi
-
 if ! command -v curl >/dev/null 2>&1; then
     apt-get update
     apt-get install -y curl

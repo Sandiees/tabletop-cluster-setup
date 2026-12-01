@@ -272,8 +272,19 @@ trap - EXIT
 
 echo "Running compute-node setup..."
 
+echo "Temporarily starting Kubernetes on master..."
+sudo systemctl start k3s
+# Wait until the Kubernetes API is ready.
+until sudo kubectl get nodes >/dev/null 2>&1; do
+    sleep 2
+done
+echo "Kubernetes server is ready."
+
 ssh_admin "$NODE_IP" \
     "sudo -n bash '$REMOTE_REPO/scripts/compute/setup.sh'"
+
+echo "Stopping temporary Kubernetes service on master..."
+sudo systemctl stop k3s
 
 # ------------------------------------------------
 # 9. Verify the node

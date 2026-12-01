@@ -93,9 +93,7 @@ kubectl get services -n your-namespace
 Forward a local port to the web server:
 
 ```bash
-kubectl port-forward \
-    -n your-namespace \
-    service/web-server 8080:8080
+kubectl port-forward -n your-namespace service/web-server 8080:8080
 ```
 
 In another terminal, test the server:
@@ -111,7 +109,9 @@ Stop port forwarding with `Ctrl+C`.
 Delete all resources created by these examples:
 
 ```bash
-kubectl delete namespace your-namespace
+kubectl delete -f pod/hello-pod.yaml
+kubectl delete -f job/pi-calculation.yaml
+kubectl delete -f deployment/web-server.yaml
 ```
 
 This removes the namespace and everything inside it.

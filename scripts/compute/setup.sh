@@ -19,6 +19,9 @@ bash "$REPO_DIR/scripts/common/install_packages.sh"
 # Configure cluster hostname resolution.
 bash "$REPO_DIR/scripts/common/configure_hosts.sh"
 
+# Enable memory cgroups required by K3s
+bash "$REPO_DIR/scripts/common/enable_memory_cgroups.sh"
+
 bash "$SCRIPT_DIR/configure_network.sh"
 
 # Mount the shared filesystem

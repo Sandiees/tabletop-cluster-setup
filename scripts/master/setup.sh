@@ -10,6 +10,11 @@ echo "======================================"
 echo "Installing common packages..."
 bash "$SCRIPT_DIR/../common/install_packages.sh"
 
+echo "======================================"
+echo "Enabling memory cgroups..."
+bash "$SCRIPT_DIR/../common/enable_memory_cgroups.sh"
+
+echo "======================================"
 echo "Configuring hostnames..."
 bash "$SCRIPT_DIR/../common/configure_hosts.sh"
 

@@ -37,14 +37,22 @@ if ! mountpoint -q /shared; then
     exit 1
 fi
 
-if [[ ! -s "${TOKEN_SOURCE}" ]]; then
-    echo "ERROR: K3s join token not found: ${TOKEN_SOURCE}"
-    echo "Install the K3s server on master-node first."
+if ! id admin >/dev/null 2>&1; then
+    echo "ERROR: The expected 'admin' account does not exist."
+    exit 1
+fi
+
+# The shared token directory is owned by admin and exported with
+# NFS root_squash. Read the token as admin, not as root.
+if ! runuser -u admin -- test -s "${TOKEN_SOURCE}"; then
+    echo "ERROR: Cannot read the K3s join token at ${TOKEN_SOURCE} as admin."
+    echo "Check that the master installer has run and /shared is mounted."
     exit 1
 fi
 
 if systemctl is-active --quiet k3s-agent; then
-    echo "ERROR: K3s agent is already running. Refusing to modify an active installation."
+    echo "ERROR: K3s agent is already running."
+    echo "Refusing to modify an active installation."
     exit 1
 fi
 
@@ -54,18 +62,9 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 echo "Preparing K3s agent configuration for $(hostname -s)..."
-# The shared token directory is owned by admin and exported with
-# NFS root_squash. Read the token as admin, not as root.
-if ! id admin >/dev/null 2>&1; then
-    echo "ERROR: The expected 'admin' account does not exist." >&2
-    exit 1
-fi
 
-if ! runuser -u admin -- test -s "${TOKEN_SOURCE}"; then
-    echo "ERROR: Cannot read the K3s join token at ${TOKEN_SOURCE} as admin." >&2
-    echo "Check that the master installer has run and /shared is mounted." >&2
-    exit 1
-fi
+# Create the local configuration directory.
+mkdir -p "${CONFIG_DIR}"
 
 # Copy the token to a local temporary file as admin, then install it
 # locally with root ownership. The temporary file is not on NFS.
@@ -79,29 +78,37 @@ rm -f "${TOKEN_TMP}"
 trap - EXIT
 
 CONFIG_TMP="$(mktemp)"
+trap 'rm -f "${CONFIG_TMP}"' EXIT
+
 cat > "${CONFIG_TMP}" <<EOF
 server: "https://${MASTER_IP}:6443"
 node-ip: "${NODE_IP}"
 flannel-iface: "eth0"
 token-file: "${TOKEN_FILE}"
 EOF
+
 install -o root -g root -m 0600 "${CONFIG_TMP}" "${CONFIG_FILE}"
+
 rm -f "${CONFIG_TMP}"
+trap - EXIT
 
 echo "Installing K3s agent binaries and systemd unit (without starting/enabling)..."
+
 curl -sfL https://get.k3s.io | \
     INSTALL_K3S_EXEC=agent \
     INSTALL_K3S_SKIP_ENABLE=true \
     INSTALL_K3S_SKIP_START=true \
     sh -
 
-if [[ ! -x /usr/local/bin/k3s ]] || [[ ! -f /etc/systemd/system/k3s-agent.service ]]; then
+if [[ ! -x /usr/local/bin/k3s ]] || \
+   [[ ! -f /etc/systemd/system/k3s-agent.service ]]; then
     echo "ERROR: K3s agent installation did not produce the expected binary and service."
     exit 1
 fi
 
 if systemctl is-active --quiet k3s-agent; then
-    echo "ERROR: K3s agent unexpectedly started. Stop and investigate before continuing."
+    echo "ERROR: K3s agent unexpectedly started."
+    echo "Stop and investigate before continuing."
     exit 1
 fi
 

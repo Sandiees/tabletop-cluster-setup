@@ -25,12 +25,16 @@ sudo install -o root -g root -m 700 \
     user-management/create_users.py \
     /root/cluster-admin/user-management/create_users.py
 
+sudo install -o root -g root -m 700 \
+    user-management/configure_kubernetes_users.sh \
+    /root/cluster-admin/user-management/configure_kubernetes_users.sh
+
 sudo install -o root -g root -m 600 \
     user-management/students.example.csv \
     /root/cluster-admin/user-management/students.csv
 ```
 
-The second command creates a private copy of the example CSV.
+The third command creates a private copy of the example CSV.
 
 ## 3. Edit the student information
 
@@ -78,6 +82,8 @@ students to change their temporary passwords at first login.
 
 The script can safely be run again. Existing accounts with matching IDs
 are skipped; accounts with conflicting IDs cause an error.
+
+The script creates the Kubernetes namespaces for the students.
 
 ## 5. Account creation on the compute nodes
 

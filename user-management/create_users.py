@@ -13,6 +13,10 @@ DEFAULT_CSV = Path(
     "/root/cluster-admin/user-management/students.csv"
 )
 
+KUBERNETES_SETUP = Path(
+    "/root/cluster-admin/user-management/configure_kubernetes_users.sh"
+)
+
 USERNAME_PATTERN = re.compile(r"^[a-z_][a-z0-9_-]*[$]?$")
 GROUP_PATTERN = re.compile(r"^[a-z_][a-z0-9_-]*$")
 
@@ -326,6 +330,22 @@ def main():
 
         for row in rows:
             create_user(row, args.mode)
+
+        if args.mode == "master":
+            if not KUBERNETES_SETUP.is_file():
+                raise RuntimeError(
+                    f"Kubernetes user setup script not found: {KUBERNETES_SETUP}"
+                )
+
+            usernames = [row["username"] for row in rows]
+
+            print("Configuring Kubernetes access for students...")
+
+            run([
+                "bash",
+                str(KUBERNETES_SETUP),
+                *usernames,
+            ])
 
         print("User account setup complete.")
 

@@ -36,6 +36,7 @@ bash "$SCRIPT_DIR/configure_slurm.sh"
 
 # Install Kubernetes
 bash "$SCRIPT_DIR/../kubernetes/install_agent.sh"
+bash "$SCRIPT_DIR/../kubernetes/install_kubectl.sh"
 bash "$SCRIPT_DIR/../kubernetes/prepare_images.sh"
 
 # Configure Lmod and the shared module path

@@ -49,6 +49,8 @@ bash "$SCRIPT_DIR/configure_slurm.sh"
 echo "======================================"
 echo "Configuring Kubernetes..."
 bash "$SCRIPT_DIR/../kubernetes/install_server.sh"
+echo "Installing standalone kubectl..."
+bash "$SCRIPT_DIR/../kubernetes/install_kubectl.sh"
 
 echo "======================================"
 echo "Installing Prometheus..."

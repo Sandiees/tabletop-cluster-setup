@@ -81,6 +81,20 @@ sudo bash scripts/master/add_compute_node.sh compute-node-XX
 where `compute-node-XX` is the compute node name.
 
 
+## Slurm and Kubernetes
+
+Both Slurm and Kubernetes are now both installed on the cluster, but they are intentionally left disabled, and should not currently be run at the same time. You can enable/switch between Slurm and Kubernetes with
+```bash
+sudo cluster-mode slurm
+```
+and
+```bash
+sudo cluster-mode kubernetes
+```
+
+For more information about switching between Slurm and Kubernetes, see [Cluster Mode Switcher](cluster-mode.md).
+
+
 ## Additional setup
 
-Please check out `user-management` and `modulefiles` for additional setup and customisation.
+Please check out `user-management`, `modulefiles`, `examples` and `docs` for additional setup and customisation.

@@ -35,9 +35,8 @@ mkdir -p /var/log/slurm
 chown -R slurm:slurm /var/lib/slurm
 chown -R slurm:slurm /var/log/slurm
 
-echo "Enabling Slurm controller..."
-systemctl enable slurmctld
-
-systemctl restart slurmctld
+# echo "Enabling Slurm controller..."
+# systemctl enable slurmctld
+# systemctl restart slurmctld
 
 echo "Slurm controller configuration complete."

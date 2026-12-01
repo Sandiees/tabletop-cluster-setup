@@ -21,8 +21,8 @@ install -o root -g root -m 0644 \
 # Create the local Slurm spool directory
 install -d -o slurm -g slurm -m 0755 "$SPOOL_DIR"
 
-# Ensure the compute daemon starts at boot
-systemctl enable slurmd
-systemctl restart slurmd
+# # Ensure the compute daemon starts at boot
+# systemctl enable slurmd
+# systemctl restart slurmd
 
 echo "Slurm configured for $(hostname)."

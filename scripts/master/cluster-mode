@@ -370,12 +370,12 @@ switch_mode() {
 
     if [[ "$target" == "slurm" ]]; then
         stop_kubernetes
-        start_slurm
         enable_slurm
+        start_slurm
     else
         stop_slurm
-        start_kubernetes
         enable_kubernetes
+        start_kubernetes
     fi
 
     mkdir -p "$STATE_DIR"

@@ -47,6 +47,10 @@ echo "Configuring Slurm controller..."
 bash "$SCRIPT_DIR/configure_slurm.sh"
 
 echo "======================================"
+echo "Configuring Kubernetes..."
+bash "$SCRIPT_DIR/../kubernetes/install_server.sh"
+
+echo "======================================"
 echo "Installing Prometheus..."
 bash "$SCRIPT_DIR/install_prometheus.sh"
 
@@ -57,6 +61,17 @@ bash "$SCRIPT_DIR/install_grafana.sh"
 echo "======================================"
 echo "Installing Slurm examples..."
 bash "$SCRIPT_DIR/install_slurm_examples.sh"
+
+echo "======================================"
+echo "Installing Kubernetes examples..."
+bash "$SCRIPT_DIR/install_kubernetes_examples.sh"
+bash "$SCRIPT_DIR/../kubernetes/prepare_images.sh"
+
+echo "======================================"
+echo "Installing cluster mode switcher..."
+install -o root -g root -m 0755 \
+    "$SCRIPT_DIR/cluster-mode" \
+    /usr/local/sbin/cluster-mode
 
 echo "======================================"
 echo " Master-node configuration complete"

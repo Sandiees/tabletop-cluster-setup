@@ -1,0 +1,411 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Cluster mode manager.
+# Run on master-node as root, e.g. sudo cluster-mode status.
+
+SSH_USER="admin"
+COMPUTE_NODES=("compute-node-01")
+
+MASTER="master-node"
+LOCK_FILE="/run/lock/cluster-mode.lock"
+STATE_DIR="/var/lib/cluster-mode"
+STATE_FILE="$STATE_DIR/current"
+
+SSH_OPTIONS=(
+    -o BatchMode=yes
+    -o ConnectTimeout=5
+    -o StrictHostKeyChecking=yes
+)
+
+KUBECONFIG_FILE="/etc/rancher/k3s/k3s.yaml"
+
+usage() {
+    cat <<'EOF'
+Usage:
+  cluster-mode status
+  cluster-mode check
+  cluster-mode slurm
+  cluster-mode kubernetes
+EOF
+}
+
+require_root() {
+    if [[ "$EUID" -ne 0 ]]; then
+        echo "Please run this command with sudo."
+        exit 1
+    fi
+}
+
+# SSH as the normal admin user, then use passwordless sudo remotely.
+remote() {
+    local node="$1"
+    local command="$2"
+
+    sudo -H -u "$SSH_USER" -- ssh "${SSH_OPTIONS[@]}" \
+        "$SSH_USER@$node" "$command"
+}
+
+local_active() {
+    systemctl is-active "$1" 2>/dev/null || true
+}
+
+remote_active() {
+    local node="$1"
+    local service="$2"
+
+    remote "$node" "sudo -n systemctl is-active $service" 2>/dev/null || true
+}
+
+local_systemctl() {
+    systemctl "$1" "$2"
+}
+
+remote_systemctl() {
+    local node="$1"
+    local action="$2"
+    local service="$3"
+
+    remote "$node" "sudo -n systemctl $action $service"
+}
+
+all_nodes() {
+    printf '%s\n' "$MASTER" "${COMPUTE_NODES[@]}"
+}
+
+check_connectivity() {
+    local node
+
+    echo "Checking SSH and remote sudo..."
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        if ! remote "$node" "sudo -n true"; then
+            echo "ERROR: Cannot run passwordless sudo on $node."
+            return 1
+        fi
+        echo "  $node: OK"
+    done
+}
+
+show_status() {
+    local node
+
+    printf '%-20s %-12s %-12s\n' "NODE" "SLURM" "KUBERNETES"
+    printf '%-20s %-12s %-12s\n' "----" "-----" "----------"
+
+    printf '%-20s %-12s %-12s\n' \
+        "$MASTER" \
+        "$(local_active slurmctld)" \
+        "$(local_active k3s)"
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        if ! remote "$node" "sudo -n true" >/dev/null 2>&1; then
+            printf '%-20s %-12s %-12s\n' "$node" "unreachable" "unreachable"
+            continue
+        fi
+
+        printf '%-20s %-12s %-12s\n' \
+            "$node" \
+            "$(remote_active "$node" slurmd)" \
+            "$(remote_active "$node" k3s-agent)"
+    done
+
+    if [[ -f "$STATE_FILE" ]]; then
+        echo
+        echo "Last successfully selected mode: $(cat "$STATE_FILE")"
+    else
+        echo
+        echo "No successfully selected mode has been recorded yet."
+    fi
+}
+
+check_slurm_workloads() {
+    echo "Checking Slurm jobs..."
+
+    if ! command -v squeue >/dev/null 2>&1; then
+        echo "ERROR: squeue is not installed or not in PATH."
+        return 1
+    fi
+
+    local jobs
+    jobs="$(squeue -h -o '%i %T %u')"
+
+    if [[ -n "$jobs" ]]; then
+        echo "Slurm jobs were found. Switching is blocked:"
+        echo "$jobs"
+        return 1
+    fi
+
+    echo "  No Slurm jobs found."
+}
+
+check_kubernetes_workloads() {
+    echo "Checking Kubernetes workloads..."
+
+    local kube_objects
+    local kube_pods
+
+    kube_objects="$(
+        KUBECONFIG="$KUBECONFIG_FILE" kubectl get \
+            deployments,statefulsets,daemonsets,jobs,cronjobs \
+            --all-namespaces \
+            -o custom-columns='NAMESPACE:.metadata.namespace,KIND:.kind,NAME:.metadata.name' \
+            --no-headers
+    )"
+
+    kube_pods="$(
+        KUBECONFIG="$KUBECONFIG_FILE" kubectl get pods \
+            --all-namespaces \
+            -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,PHASE:.status.phase' \
+            --no-headers
+    )"
+
+    # Ignore Kubernetes' own system namespace.
+    local user_objects
+    local user_pods
+
+    user_objects="$(
+        printf '%s\n' "$kube_objects" |
+            awk 'NF && $1 != "kube-system" &&
+                      $1 != "kube-public" &&
+                      $1 != "kube-node-lease"'
+    )"
+
+    # Ignore completed/failed standalone pods, but treat active pods as workloads.
+    user_pods="$(
+        printf '%s\n' "$kube_pods" |
+            awk 'NF && $1 != "kube-system" &&
+                      $1 != "kube-public" &&
+                      $1 != "kube-node-lease" &&
+                      $3 != "Succeeded" &&
+                      $3 != "Failed"'
+    )"
+
+    if [[ -n "$user_objects" || -n "$user_pods" ]]; then
+        echo "Kubernetes workloads were found. Switching is blocked."
+
+        if [[ -n "$user_objects" ]]; then
+            echo "Workload controllers/jobs:"
+            echo "$user_objects"
+        fi
+
+        if [[ -n "$user_pods" ]]; then
+            echo "Active pods:"
+            echo "$user_pods"
+        fi
+
+        return 1
+    fi
+
+    echo "  No user workloads found."
+}
+
+check_all() {
+    local failed=0
+    local slurm_active
+    local k3s_active
+
+    check_connectivity || return 1
+
+    slurm_active="$(local_active slurmctld)"
+    k3s_active="$(local_active k3s)"
+
+    if [[ "$slurm_active" == "active" ]]; then
+        check_slurm_workloads || failed=1
+    else
+        echo "Slurm controller is not active; skipping Slurm workload check."
+    fi
+
+    if [[ "$k3s_active" == "active" ]]; then
+        check_kubernetes_workloads || failed=1
+    else
+        echo "Kubernetes server is not active; skipping Kubernetes workload check."
+    fi
+
+    return "$failed"
+}
+
+stop_slurm() {
+    local node
+
+    echo "Stopping Slurm..."
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        echo "  Stopping slurmd on $node"
+        remote_systemctl "$node" stop slurmd
+    done
+
+    echo "  Stopping slurmctld on $MASTER"
+    local_systemctl stop slurmctld
+}
+
+start_slurm() {
+    local node
+
+    echo "Starting Slurm..."
+
+    echo "  Starting slurmctld on $MASTER"
+    local_systemctl start slurmctld
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        echo "  Starting slurmd on $node"
+        remote_systemctl "$node" start slurmd
+    done
+
+    echo "Checking Slurm controller..."
+    scontrol ping
+
+    echo
+    echo "Slurm node status:"
+    sinfo -N -h -o '%N %T'
+}
+
+stop_kubernetes() {
+    local node
+
+    echo "Stopping Kubernetes..."
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        echo "  Stopping k3s-agent on $node"
+        remote_systemctl "$node" stop k3s-agent
+    done
+
+    echo "  Stopping k3s server on $MASTER"
+    local_systemctl stop k3s
+}
+
+start_kubernetes() {
+    local node
+
+    echo "Starting Kubernetes..."
+
+    echo "  Starting k3s server on $MASTER"
+    local_systemctl start k3s
+
+    echo "Waiting for master-node to become Ready..."
+    KUBECONFIG="$KUBECONFIG_FILE" \
+        kubectl wait --for=condition=Ready \
+        "node/$MASTER" --timeout=120s
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        echo "  Starting k3s-agent on $node"
+        remote_systemctl "$node" start k3s-agent
+    done
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        echo "Waiting for $node to become Ready..."
+        KUBECONFIG="$KUBECONFIG_FILE" \
+            kubectl wait --for=condition=Ready \
+            "node/$node" --timeout=120s
+    done
+
+    echo
+    KUBECONFIG="$KUBECONFIG_FILE" kubectl get nodes
+}
+
+enable_slurm() {
+    local node
+
+    systemctl enable slurmctld
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        remote_systemctl "$node" enable slurmd
+    done
+
+    systemctl disable k3s
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        remote_systemctl "$node" disable k3s-agent
+    done
+}
+
+enable_kubernetes() {
+    local node
+
+    systemctl enable k3s
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        remote_systemctl "$node" enable k3s-agent
+    done
+
+    systemctl disable slurmctld
+
+    for node in "${COMPUTE_NODES[@]}"; do
+        remote_systemctl "$node" disable slurmd
+    done
+}
+
+switch_mode() {
+    local target="$1"
+    local slurm_active
+    local k3s_active
+
+    if [[ "$target" != "slurm" && "$target" != "kubernetes" ]]; then
+        usage
+        return 2
+    fi
+
+    # Prevent simultaneous mode changes.
+    exec 9>"$LOCK_FILE"
+    if ! flock -n 9; then
+        echo "ERROR: Another cluster-mode operation is running."
+        return 1
+    fi
+
+    check_connectivity || return 1
+
+    slurm_active="$(local_active slurmctld)"
+    k3s_active="$(local_active k3s)"
+
+    # Check workloads only for the scheduler that will be stopped.
+    if [[ "$target" == "slurm" && "$k3s_active" == "active" ]]; then
+        check_kubernetes_workloads || return 1
+    elif [[ "$target" == "kubernetes" && "$slurm_active" == "active" ]]; then
+        check_slurm_workloads || return 1
+    fi
+
+    echo
+    echo "Switching cluster to: $target"
+    echo "No workloads will be deleted."
+
+    if [[ "$target" == "slurm" ]]; then
+        stop_kubernetes
+        start_slurm
+        enable_slurm
+    else
+        stop_slurm
+        start_kubernetes
+        enable_kubernetes
+    fi
+
+    mkdir -p "$STATE_DIR"
+    printf '%s\n' "$target" > "$STATE_FILE"
+
+    echo
+    echo "Cluster mode successfully changed to: $target"
+}
+
+main() {
+    require_root
+
+    case "${1:-}" in
+        status)
+            show_status
+            ;;
+        check)
+            check_all
+            ;;
+        slurm)
+            switch_mode slurm
+            ;;
+        kubernetes)
+            switch_mode kubernetes
+            ;;
+        *)
+            usage
+            exit 2
+            ;;
+    esac
+}
+
+main "$@"

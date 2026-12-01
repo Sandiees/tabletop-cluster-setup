@@ -100,12 +100,6 @@ if [[ ! -x /usr/local/bin/k3s ]] || \
     exit 1
 fi
 
-if systemctl is-active --quiet k3s-agent; then
-    echo "ERROR: K3s agent unexpectedly started."
-    echo "Stop and investigate before continuing."
-    exit 1
-fi
-
 echo
 echo "K3s agent installation prepared successfully."
 echo "  Node:   $(hostname -s)"

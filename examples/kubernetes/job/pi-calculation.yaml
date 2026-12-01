@@ -1,0 +1,55 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pi-calculation
+  namespace: kubernetes-examples
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  template:
+    metadata:
+      labels:
+        app: pi-calculation
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: calculate-pi
+          image: python:3.12-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -c
+            - |
+              import math
+              import os
+              import time
+
+              print("Starting pi calculation")
+              print(f"Running on: {os.uname().nodename}")
+
+              # Leibniz series approximation of pi
+              iterations = 2_000_000
+              result = 0.0
+
+              start = time.time()
+
+              for i in range(iterations):
+                  result += (-1) ** i / (2 * i + 1)
+
+              result *= 4
+
+              elapsed = time.time() - start
+
+              print(f"Iterations: {iterations}")
+              print(f"Calculated pi: {result}")
+              print(f"Actual pi:     {math.pi}")
+              print(f"Time taken:    {elapsed:.2f} seconds")
+          resources:
+            requests:
+              cpu: 100m
+              memory: 32Mi
+            limits:
+              cpu: "1"
+              memory: 128Mi

@@ -6,10 +6,10 @@ REMOTE_USER="admin"
 
 # Compute node hostnames
 COMPUTE_NODES=(
-    compute-node-01
-    compute-node-02
-    compute-node-03
-    compute-node-04
+    compute-node-01.local
+    compute-node-02.local
+    compute-node-03.local
+    compute-node-04.local
 )
 
 echo "======================================"

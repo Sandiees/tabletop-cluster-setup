@@ -20,7 +20,7 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     echo
     echo "Rebooting $NODE..."
 
-    if ssh -o ConnectTimeout=5 \
+    if sudo -u "$REMOTE_USER" ssh -o ConnectTimeout=5 \
            -o BatchMode=yes \
            "${REMOTE_USER}@${NODE}" \
            "sudo reboot"; then

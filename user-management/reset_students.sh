@@ -440,17 +440,29 @@ PY
     fi
 
     # --------------------------------------------------------
-    # Cancel Slurm jobs
+    # Cancel Slurm jobs (only when Slurm is active)
     # --------------------------------------------------------
 
-    if command -v scancel >/dev/null; then
+    if systemctl is-active --quiet slurmctld; then
+        log "Slurm controller is active."
+
+        if ! command -v scancel >/dev/null 2>&1 ||
+           ! command -v squeue >/dev/null 2>&1; then
+            echo "ERROR: Slurm is active, but scancel or squeue is missing."
+            exit 1
+        fi
+
         while IFS=$'\t' read -r username uid; do
             log "Cancelling Slurm jobs for $username"
 
             if [[ "$DRY_RUN" == true ]]; then
                 echo "  Would run: scancel -u $username"
             else
-                scancel -u "$username"
+                if ! timeout 15s scancel -u "$username"; then
+                    echo "ERROR: Could not cancel Slurm jobs for $username."
+                    echo "Slurm may be unresponsive. Aborting reset."
+                    exit 1
+                fi
             fi
         done < "$manifest"
 
@@ -460,17 +472,29 @@ PY
             deadline=$((SECONDS + 60))
 
             while IFS=$'\t' read -r username uid; do
-                while squeue -h -u "$username" 2>/dev/null | grep -q .; do
+                while true; do
+                    if ! jobs="$(timeout 10s squeue -h -u "$username")"; then
+                        echo "ERROR: Could not query Slurm jobs for $username."
+                        echo "Aborting reset."
+                        exit 1
+                    fi
+
+                    [[ -z "$jobs" ]] && break
+
                     if (( SECONDS >= deadline )); then
                         echo "ERROR: Jobs for $username did not terminate."
                         exit 1
                     fi
+
                     sleep 2
                 done
             done < "$manifest"
         fi
+
     else
-        echo "WARNING: scancel not found. Slurm jobs were not cancelled."
+        log "Slurm controller is inactive."
+        log "Skipping Slurm job cancellation."
+        echo "WARNING: Slurm jobs cannot be checked while slurmctld is stopped."
     fi
 
     # --------------------------------------------------------

@@ -87,7 +87,7 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     echo "Processing $NODE"
     echo "======================================"
 
-    if ! ssh "$REMOTE_USER@$NODE" \
+    if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
         "sudo -n install -d -o root -g root -m 700 '$REMOTE_DIR'"; then
         echo "ERROR: Cannot prepare remote directory on $NODE"
         FAILED+=("$NODE")
@@ -95,7 +95,7 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     fi
 
     # Transfer the account creation script.
-    if ! cat "$LOCAL_SCRIPT" | ssh "$REMOTE_USER@$NODE" \
+    if ! cat "$LOCAL_SCRIPT" | sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
         "sudo -n tee '$REMOTE_SCRIPT' > /dev/null &&
          sudo -n chown root:root '$REMOTE_SCRIPT' &&
          sudo -n chmod 700 '$REMOTE_SCRIPT'"; then
@@ -105,19 +105,19 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     fi
 
     # Transfer the password-free CSV.
-    if ! sudo cat "$COMPUTE_CSV" | ssh "$REMOTE_USER@$NODE" \
+    if ! sudo cat "$COMPUTE_CSV" | sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
         "sudo -n tee '$REMOTE_CSV' > /dev/null &&
          sudo -n chown root:root '$REMOTE_CSV' &&
          sudo -n chmod 600 '$REMOTE_CSV'"; then
         echo "ERROR: Failed to transfer CSV to $NODE"
-        ssh "$REMOTE_USER@$NODE" \
+        sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
             "sudo -n rm -f '$REMOTE_CSV'" || true
         FAILED+=("$NODE")
         continue
     fi
 
     # Create accounts without creating home directories.
-    if ssh "$REMOTE_USER@$NODE" \
+    if sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node"" \
         "sudo -n python3 '$REMOTE_SCRIPT' \
          --mode compute '$REMOTE_CSV'"; then
         echo "SUCCESS: Accounts processed on $NODE"
@@ -128,7 +128,7 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     fi
 
     # Always remove the transferred CSV.
-    if ! ssh "$REMOTE_USER@$NODE" \
+    if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
         "sudo -n rm -f '$REMOTE_CSV'"; then
         echo "WARNING: Could not remove CSV from $NODE"
     fi

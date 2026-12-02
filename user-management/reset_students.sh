@@ -514,15 +514,16 @@ PY
             continue
         fi
 
-        if ! cat "$script_path" | ssh "$REMOTE_USER@$node" \
-            "sudo -n install -o root -g root -m 700 /dev/stdin '$REMOTE_SCRIPT'"; then
+        if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
+            "sudo -n install -o root -g root -m 700 /dev/stdin '$REMOTE_SCRIPT' \
+            < /dev/null" < "$script_path"; then
             echo "ERROR: Could not install reset script on $node."
             failed+=("$node")
             continue
         fi
 
-        if ! cat "$manifest" | ssh "$REMOTE_USER@$node" \
-            "sudo -n '$REMOTE_SCRIPT' --compute"; then
+        if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
+            "sudo -n '$REMOTE_SCRIPT' --compute" < "$manifest"; then
             echo "ERROR: Reset failed on $node."
             failed+=("$node")
             continue

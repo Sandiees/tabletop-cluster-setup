@@ -13,14 +13,6 @@ to run without building or configuring any images.
 - The Kubernetes nodes must be Ready.
 - You must have access to the cluster using `kubectl`.
 
-Check the cluster:
-
-```bash
-kubectl get nodes
-```
-
-All available nodes should show `Ready`.
-
 
 ## 1. Run the Pod example
 
@@ -109,9 +101,9 @@ Stop port forwarding with `Ctrl+C`.
 Delete all resources created by these examples:
 
 ```bash
-kubectl delete -f pod/hello-pod.yaml
-kubectl delete -f job/pi-calculation.yaml
-kubectl delete -f deployment/web-server.yaml
+kubectl delete pod hello-pod -n your-namespace
+kubectl delete job pi-calculation -n your-namespace
+kubectl delete deployment web-server -n your-namespace
 ```
 
 This removes the namespace and everything inside it.

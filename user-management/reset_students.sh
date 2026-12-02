@@ -26,6 +26,10 @@ COMPUTE_NODES=(
 
 CSV_FILE="/root/cluster-admin/user-management/students.csv"
 
+K3S_SERVICE="k3s"
+KUBECONFIG_ADMIN="/etc/rancher/k3s/k3s.yaml"
+K3S_STARTED_BY_SCRIPT=false
+
 DRY_RUN=false
 AUTO_CONFIRM=false
 MODE="master"
@@ -223,6 +227,91 @@ compute_mode() {
     log "Compute-node reset complete."
 }
 
+
+# ------------------------------------------------------------
+# Kubernetes namespace cleanup (master only)
+# ------------------------------------------------------------
+
+remove_kubernetes_namespaces() {
+    local manifest="$1"
+    local username
+    local uid
+    local api_ready=false
+
+    echo
+    echo "=== Kubernetes namespace cleanup ==="
+
+    # Dry-run: report intended deletions without starting K3s.
+    if [[ "$DRY_RUN" == true ]]; then
+        while IFS=$'\t' read -r username uid; do
+            [[ -z "$username" ]] && continue
+            echo "  Would delete Kubernetes namespace: $username"
+        done < "$manifest"
+
+        return 0
+    fi
+
+    if ! command -v kubectl >/dev/null 2>&1; then
+        echo "ERROR: kubectl is not installed."
+        return 1
+    fi
+
+    if [[ ! -f "$KUBECONFIG_ADMIN" ]]; then
+        echo "ERROR: Administrator kubeconfig not found: $KUBECONFIG_ADMIN"
+        return 1
+    fi
+
+    export KUBECONFIG="$KUBECONFIG_ADMIN"
+
+    # Start K3s only if it was not already running.
+    if ! systemctl is-active --quiet "$K3S_SERVICE"; then
+        log "Starting K3s temporarily for namespace cleanup..."
+
+        K3S_STARTED_BY_SCRIPT=true
+
+        if ! systemctl start "$K3S_SERVICE"; then
+            echo "ERROR: Could not start K3s."
+            return 1
+        fi
+    else
+        log "K3s is already running; leaving it running."
+    fi
+
+    # Wait up to two minutes for the API server.
+    log "Waiting for Kubernetes API..."
+
+    for _ in $(seq 1 60); do
+        if kubectl get --raw=/readyz >/dev/null 2>&1; then
+            api_ready=true
+            break
+        fi
+        sleep 2
+    done
+
+    if [[ "$api_ready" != true ]]; then
+        echo "ERROR: Kubernetes API did not become ready."
+        return 1
+    fi
+
+    # Delete each student's namespace.
+    while IFS=$'\t' read -r username uid; do
+        [[ -z "$username" ]] && continue
+
+        log "Deleting Kubernetes namespace: $username"
+
+        if ! kubectl delete namespace "$username" \
+            --ignore-not-found \
+            --wait=true \
+            --timeout=120s; then
+            echo "ERROR: Failed to delete Kubernetes namespace: $username"
+            return 1
+        fi
+    done < "$manifest"
+
+    log "Kubernetes namespace cleanup completed."
+}
+
+
 # ------------------------------------------------------------
 # Master mode: generate account manifest from CSV
 # ------------------------------------------------------------
@@ -247,6 +336,16 @@ master_mode() {
     chmod 600 "$manifest"
 
     cleanup() {
+        if [[ "$K3S_STARTED_BY_SCRIPT" == true ]]; then
+            log "Stopping temporarily started K3s server..."
+
+            if ! systemctl stop "$K3S_SERVICE"; then
+                echo "WARNING: Could not stop temporary K3s service."
+            fi
+
+            K3S_STARTED_BY_SCRIPT=false
+        fi
+
         rm -f "$manifest"
     }
 
@@ -320,6 +419,7 @@ PY
     echo "  - Student home directories on the master"
     echo "  - Student-owned files on local filesystems"
     echo "  - Student Slurm jobs"
+    echo "  - Student Kubernetes namespaces and their resources"
 
     echo
     echo "The following will be preserved:"
@@ -416,6 +516,12 @@ PY
     fi
 
     # --------------------------------------------------------
+    # Remove Kubernetes namespaces
+    # --------------------------------------------------------
+
+    remove_kubernetes_namespaces "$manifest"
+
+    # --------------------------------------------------------
     # Reset master accounts last
     # --------------------------------------------------------
 
@@ -425,6 +531,10 @@ PY
 
     log "Master reset complete."
     log "Student account reset finished successfully."
+
+    # Run cleanup while the local manifest variable is still in scope.
+    trap - EXIT
+    cleanup
 }
 
 # ------------------------------------------------------------

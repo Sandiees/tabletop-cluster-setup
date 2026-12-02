@@ -72,7 +72,6 @@ with open(source, newline="", encoding="utf-8") as src:
 
         for row in reader:
             writer.writerow({key: row[key] for key in columns})
-
 PY
 
 sudo chmod 600 "$COMPUTE_CSV"
@@ -87,7 +86,8 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     echo "Processing $NODE"
     echo "======================================"
 
-    if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
+    # Prepare the remote directory.
+    if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$NODE" \
         "sudo -n install -d -o root -g root -m 700 '$REMOTE_DIR'"; then
         echo "ERROR: Cannot prepare remote directory on $NODE"
         FAILED+=("$NODE")
@@ -95,7 +95,7 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     fi
 
     # Transfer the account creation script.
-    if ! cat "$LOCAL_SCRIPT" | sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
+    if ! cat "$LOCAL_SCRIPT" | sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$NODE" \
         "sudo -n tee '$REMOTE_SCRIPT' > /dev/null &&
          sudo -n chown root:root '$REMOTE_SCRIPT' &&
          sudo -n chmod 700 '$REMOTE_SCRIPT'"; then
@@ -105,19 +105,22 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     fi
 
     # Transfer the password-free CSV.
-    if ! sudo cat "$COMPUTE_CSV" | sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
+    # The local root shell opens the file and passes it through SSH.
+    if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$NODE" \
         "sudo -n tee '$REMOTE_CSV' > /dev/null &&
          sudo -n chown root:root '$REMOTE_CSV' &&
-         sudo -n chmod 600 '$REMOTE_CSV'"; then
+         sudo -n chmod 600 '$REMOTE_CSV'" < "$COMPUTE_CSV"; then
         echo "ERROR: Failed to transfer CSV to $NODE"
-        sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
+
+        sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$NODE" \
             "sudo -n rm -f '$REMOTE_CSV'" || true
+
         FAILED+=("$NODE")
         continue
     fi
 
     # Create accounts without creating home directories.
-    if sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
+    if sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$NODE" \
         "sudo -n python3 '$REMOTE_SCRIPT' \
          --mode compute '$REMOTE_CSV'"; then
         echo "SUCCESS: Accounts processed on $NODE"
@@ -128,7 +131,7 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     fi
 
     # Always remove the transferred CSV.
-    if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
+    if ! sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$NODE" \
         "sudo -n rm -f '$REMOTE_CSV'"; then
         echo "WARNING: Could not remove CSV from $NODE"
     fi

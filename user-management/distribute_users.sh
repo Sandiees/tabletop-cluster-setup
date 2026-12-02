@@ -117,7 +117,7 @@ for NODE in "${COMPUTE_NODES[@]}"; do
     fi
 
     # Create accounts without creating home directories.
-    if sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node"" \
+    if sudo -u "$REMOTE_USER" ssh "$REMOTE_USER@$node" \
         "sudo -n python3 '$REMOTE_SCRIPT' \
          --mode compute '$REMOTE_CSV'"; then
         echo "SUCCESS: Accounts processed on $NODE"

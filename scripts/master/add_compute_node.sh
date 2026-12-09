@@ -275,7 +275,7 @@ echo "Running compute-node setup..."
 echo "Temporarily starting Kubernetes on master..."
 sudo systemctl start k3s
 # Wait until the Kubernetes API is ready.
-until sudo kubectl get nodes >/dev/null 2>&1; do
+until sudo k3s kubectl get nodes >/dev/null 2>&1; do
     sleep 2
 done
 echo "Kubernetes server is ready."

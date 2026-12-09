@@ -8,6 +8,8 @@ REMOTE_REPO="/opt/tabletop-cluster-setup"
 SSH_PORT=22
 DISCOVERY_TIMEOUT=180
 RECONNECT_TIMEOUT=180
+REBOOT_TIMEOUT=300
+REBOOT_DISCONNECT_TIMEOUT=60
 
 if [[ $EUID -ne 0 ]]; then
     echo "Please run with sudo."
@@ -217,6 +219,129 @@ runuser -u "$SSH_USER" -- rsync -az \
     -e "ssh -i $SSH_KEY -p $SSH_PORT -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$KNOWN_HOSTS" \
     "$REPO_DIR/" \
     "$REMOTE_USER@$NODE_IP:$REMOTE_REPO/"
+
+
+# ------------------------------------------------
+# Configure memory cgroups and reboot if needed
+# ------------------------------------------------
+
+echo "Checking memory cgroup configuration..."
+
+CGROUP_STATUS="$(
+    ssh_admin "$NODE_IP" "sudo -n bash -s" <<'REMOTE'
+set -euo pipefail
+
+CMDLINE_FILE=""
+
+if [[ -f /boot/firmware/cmdline.txt ]]; then
+    CMDLINE_FILE="/boot/firmware/cmdline.txt"
+elif [[ -f /boot/cmdline.txt ]]; then
+    CMDLINE_FILE="/boot/cmdline.txt"
+else
+    echo "ERROR: Could not find kernel cmdline.txt." >&2
+    exit 1
+fi
+
+CMDLINE="$(cat "$CMDLINE_FILE")"
+UPDATED=false
+
+for PARAM in cgroup_memory=1 cgroup_enable=memory; do
+    if ! grep -qw "$PARAM" <<< "$CMDLINE"; then
+        CMDLINE+=" $PARAM"
+        UPDATED=true
+    fi
+done
+
+if [[ "$UPDATED" == true ]]; then
+    echo "Adding memory cgroup parameters..."
+
+    printf '%s\n' "$CMDLINE" |
+        tee "$CMDLINE_FILE" >/dev/null
+fi
+
+# Check whether the required parameters are active
+# in the currently running kernel.
+if ! grep -qw cgroup_memory=1 /proc/cmdline ||
+   ! grep -qw cgroup_enable=memory /proc/cmdline; then
+
+    echo "REBOOT_REQUIRED"
+    systemd-run --on-active=5s --collect \
+        /usr/bin/systemctl reboot
+    exit 0
+fi
+
+# Parameters are active. Verify the memory controller.
+if [[ ! -f /sys/fs/cgroup/cgroup.controllers ]] ||
+   ! grep -qw memory /sys/fs/cgroup/cgroup.controllers; then
+    echo "ERROR: Memory cgroup controller is unavailable."
+    echo "Kernel parameters are active, but memory is not enabled."
+    exit 1
+fi
+
+echo "READY"
+REMOTE
+)"
+
+if [[ "$CGROUP_STATUS" == *"REBOOT_REQUIRED"* ]]; then
+
+    echo "Compute node requires a reboot."
+    echo "Waiting for SSH to disconnect..."
+
+    DISCONNECTED=0
+    DEADLINE=$((SECONDS + REBOOT_DISCONNECT_TIMEOUT))
+
+    while (( SECONDS < DEADLINE )); do
+        if ! ssh_admin "$NODE_IP" true >/dev/null 2>&1; then
+            DISCONNECTED=1
+            break
+        fi
+
+        sleep 2
+    done
+
+    if [[ "$DISCONNECTED" -ne 1 ]]; then
+        echo "ERROR: Compute node did not disconnect."
+        exit 1
+    fi
+
+    echo "Compute node is rebooting."
+    echo "Waiting for it to become available..."
+
+    CONNECTED=0
+    DEADLINE=$((SECONDS + REBOOT_TIMEOUT))
+
+    while (( SECONDS < DEADLINE )); do
+        if ssh_admin "$NODE_IP" true >/dev/null 2>&1; then
+            CONNECTED=1
+            break
+        fi
+
+        sleep 3
+    done
+
+    if [[ "$CONNECTED" -ne 1 ]]; then
+        echo "ERROR: Compute node did not return after reboot."
+        exit 1
+    fi
+
+    echo "Compute node is back online."
+
+    # Verify that memory cgroups are now available.
+    ssh_admin "$NODE_IP" \
+        "grep -qw memory /sys/fs/cgroup/cgroup.controllers"
+
+    echo "Memory cgroups successfully enabled."
+
+elif [[ "$CGROUP_STATUS" == *"READY"* ]]; then
+
+    echo "Memory cgroups are already configured and enabled."
+
+else
+    echo "ERROR: Unexpected cgroup configuration response:"
+    echo "$CGROUP_STATUS"
+    exit 1
+fi
+
 
 # ------------------------------------------------
 # 6. Install packages

@@ -19,9 +19,9 @@ REMOTE_SCRIPT="/usr/local/sbin/reset_students.sh"
 
 COMPUTE_NODES=(
     "compute-node-01"
-    # "compute-node-02"
-    # "compute-node-03"
-    # "compute-node-04"
+    "compute-node-02"
+    "compute-node-03"
+    "compute-node-04"
 )
 
 CSV_FILE="/root/cluster-admin/user-management/students.csv"

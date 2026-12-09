@@ -5,7 +5,12 @@ set -Eeuo pipefail
 # Run on master-node as root, e.g. sudo cluster-mode status.
 
 SSH_USER="admin"
-COMPUTE_NODES=("compute-node-01")
+COMPUTE_NODES=(
+    "compute-node-01"
+    "compute-node-02"
+    "compute-node-03"
+    "compute-node-04"
+)
 
 MASTER="master-node"
 LOCK_FILE="/run/lock/cluster-mode.lock"

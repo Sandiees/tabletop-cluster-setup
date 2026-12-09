@@ -16,9 +16,9 @@ LOCAL_CSV="/root/cluster-admin/user-management/students.csv"
 # Add all compute nodes here
 COMPUTE_NODES=(
     "compute-node-01"
-    # "compute-node-02"
-    # "compute-node-03"
-    # "compute-node-04"
+    "compute-node-02"
+    "compute-node-03"
+    "compute-node-04"
 )
 
 # Check local files

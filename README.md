@@ -74,7 +74,29 @@ Paste the entire printout into the text entry box for *Use public key authentica
 
 Flash the SD and plug the compute node into the switch connected to the master.
 
-On the master:
+Before running the setup, you need to enable passwordless sudo. SSH into the compute node
+```bash
+ssh admin@compute-node-XX.local
+```
+where `compute-node-XX` is the compute node name.
+
+Run:
+```bash
+sudo visudo -f /etc/sudoers.d/admin
+```
+
+Add this line:
+```
+admin ALL=(ALL) NOPASSWD: ALL
+```
+Save and exit.
+
+Set the correct permissions:
+```bash
+sudo chmod 0440 /etc/sudoers.d/admin
+```
+
+Now, on the master:
 ```bash
 sudo bash scripts/master/add_compute_node.sh compute-node-XX
 ```

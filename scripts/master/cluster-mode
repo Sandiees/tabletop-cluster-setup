@@ -6,6 +6,13 @@ set -Eeuo pipefail
 
 SSH_USER="admin"
 COMPUTE_NODES=(
+    "compute-node-01.local"
+    "compute-node-02.local"
+    "compute-node-03.local"
+    "compute-node-04.local"
+)
+
+K8S_NODES=(
     "compute-node-01"
     "compute-node-02"
     "compute-node-03"
@@ -297,7 +304,7 @@ start_kubernetes() {
         remote_systemctl "$node" start k3s-agent
     done
 
-    for node in "${COMPUTE_NODES[@]}"; do
+    for node in "${K8S_NODES[@]}"; do
         echo "Waiting for $node to become Ready..."
         KUBECONFIG="$KUBECONFIG_FILE" \
             kubectl wait --for=condition=Ready \

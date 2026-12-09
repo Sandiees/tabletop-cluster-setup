@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=pi_cpu_test
-#SBATCH --output=pi_cpu_test_%j.out
-#SBATCH --error=pi_cpu_test_%j.err
+#SBATCH --output=heavy_%j.out
+#SBATCH --error=heavy_%j.err
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4

@@ -23,6 +23,10 @@ echo "Configuring network sharing..."
 bash "$SCRIPT_DIR/configure_network_sharing.sh"
 
 echo "======================================"
+echo "Configuring time synchronization..."
+bash "$SCRIPT_DIR/configure_time_sync.sh"
+
+echo "======================================"
 echo "Configuring student Wi-Fi access point..."
 bash "$SCRIPT_DIR/configure_wifi_ap.sh"
 

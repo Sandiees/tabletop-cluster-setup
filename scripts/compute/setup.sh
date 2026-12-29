@@ -24,6 +24,9 @@ bash "$REPO_DIR/scripts/common/enable_memory_cgroups.sh"
 
 bash "$SCRIPT_DIR/configure_network.sh"
 
+# Configure time synchronization with the master.
+bash "$SCRIPT_DIR/configure_time_sync.sh"
+
 # Mount the shared filesystem
 bash "$SCRIPT_DIR/configure_shared_storage.sh"
 bash "$SCRIPT_DIR/configure_home_storage.sh"

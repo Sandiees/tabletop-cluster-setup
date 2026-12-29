@@ -18,14 +18,16 @@ fi
 
 echo "Configuring local SSH authorized keys..."
 
-# The public key is stored on the master's shared home directory.
-if [[ ! -r "$MASTER_PUBLIC_KEY" ]]; then
+# Read the public key as admin because the NFS export uses root_squash.
+TEMP_PUBLIC_KEY="$(mktemp)"
+trap 'rm -f "$TEMP_PUBLIC_KEY"' EXIT
+
+if ! runuser -u "$ADMIN_USER" -- cat "$MASTER_PUBLIC_KEY" > "$TEMP_PUBLIC_KEY"; then
     echo "ERROR: Cannot read master's public key: $MASTER_PUBLIC_KEY"
-    echo "Make sure /home is mounted and the master SSH key exists."
     exit 1
 fi
 
-if ! ssh-keygen -lf "$MASTER_PUBLIC_KEY" >/dev/null 2>&1; then
+if ! ssh-keygen -lf "$TEMP_PUBLIC_KEY" >/dev/null 2>&1; then
     echo "ERROR: The master's public key is invalid."
     exit 1
 fi
@@ -37,19 +39,12 @@ fi
 
 # Install the public key on the local filesystem, not on NFS.
 install -d -o root -g root -m 0755 "$KEY_DIR"
+install -o root -g root -m 0600 "$TEMP_PUBLIC_KEY" "$LOCAL_KEY"
 
-TEMP_KEY="$(mktemp "${KEY_DIR}/.admin.XXXXXX")"
-trap 'rm -f "$TEMP_KEY"' EXIT
-
-install -o root -g root -m 0600 "$MASTER_PUBLIC_KEY" "$TEMP_KEY"
-mv -f "$TEMP_KEY" "$LOCAL_KEY"
-trap - EXIT
-
-# Tell sshd to use the local key file for authentication.
+# Configure sshd to use the local key file.
 install -d -o root -g root -m 0755 "$SSHD_CONFIG_DIR"
 
 TEMP_CONFIG="$(mktemp "${SSHD_CONFIG_DIR}/.cluster-ssh.XXXXXX")"
-trap 'rm -f "$TEMP_CONFIG"' EXIT
 
 cat > "$TEMP_CONFIG" <<EOF
 # Use locally stored keys so SSH authentication does not depend on NFS.
@@ -59,9 +54,8 @@ EOF
 chmod 0644 "$TEMP_CONFIG"
 chown root:root "$TEMP_CONFIG"
 mv -f "$TEMP_CONFIG" "$SSHD_DROPIN"
-trap - EXIT
 
-# Validate the resulting SSH configuration before reloading sshd.
+# Validate the SSH configuration before reloading sshd.
 if ! sshd -t; then
     echo "ERROR: sshd configuration validation failed."
     exit 1

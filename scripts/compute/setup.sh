@@ -28,6 +28,8 @@ bash "$SCRIPT_DIR/configure_network.sh"
 bash "$SCRIPT_DIR/configure_shared_storage.sh"
 bash "$SCRIPT_DIR/configure_home_storage.sh"
 
+bash "$SCRIPT_DIR/configure_ssh.sh"
+
 # Configure Munge authentication
 bash "$SCRIPT_DIR/configure_munge.sh"
 

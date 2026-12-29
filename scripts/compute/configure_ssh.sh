@@ -39,7 +39,7 @@ fi
 
 # Install the public key on the local filesystem, not on NFS.
 install -d -o root -g root -m 0755 "$KEY_DIR"
-install -o root -g root -m 0600 "$TEMP_PUBLIC_KEY" "$LOCAL_KEY"
+install -o root -g root -m 0644 "$TEMP_PUBLIC_KEY" "$LOCAL_KEY"
 
 # Configure sshd to use the local key file.
 install -d -o root -g root -m 0755 "$SSHD_CONFIG_DIR"
